@@ -508,10 +508,8 @@ with col_form:
                     endpoints=endpoints,
                 )
 
-                st.markdown(f'<a href="{escape_html(auth_url)}" target="_self" class="clerk-btn">Continue with Clerk</a>', unsafe_allow_html=True)
-
                 st.markdown(
-                    f'<a href="{auth_url}" target="_self" class="clerk-btn">Continue with Clerk</a>',
+                    f'<a href="{escape_html(auth_url)}" target="_self" class="clerk-btn">Continue with Clerk</a>',
                     unsafe_allow_html=True,
                 )
 
