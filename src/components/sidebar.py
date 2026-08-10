@@ -12,6 +12,7 @@ _MATERIAL_ICONS = {
     "analytics": ":material/trending_up:",
     "funnel": ":material/filter_alt:",
     "kpi_engine": ":material/speed:",
+    "optimization": ":material/tune:",
     "visualizations": ":material/bar_chart:",
     "sql_workspace": ":material/terminal:",
     "export_data": ":material/description:",
@@ -29,6 +30,7 @@ _PAGE_PATHS = {
     "campaign_analysis": "pages/campaign_analysis.py",
     "activation_funnel": "pages/activation_funnel.py",
     "kpi_engine": "pages/kpi_engine.py",
+    "optimization": "pages/optimization.py",
     "visualizations": "pages/visualizations.py",
     "sql_workspace": "pages/sql_workspace.py",
     "reports": "pages/reports.py",
@@ -169,6 +171,7 @@ def render_sidebar(current_page: str):
         _render_nav_link("Analytics", "analytics", "/campaign_analysis", "campaign_analysis", current_page)
         _render_nav_link("Funnel", "funnel", "/activation_funnel", "activation_funnel", current_page)
         _render_nav_link("KPI Engine", "kpi_engine", "/kpi_engine", "kpi_engine", current_page)
+        _render_nav_link("Optimization", "optimization", "/optimization", "optimization", current_page)
         _render_nav_link("Visualizations", "visualizations", "/visualizations", "visualizations", current_page)
         _render_nav_link("SQL Workspace", "sql_workspace", "/sql_workspace", "sql_workspace", current_page)
 

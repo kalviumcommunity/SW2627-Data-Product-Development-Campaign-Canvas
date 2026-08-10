@@ -203,6 +203,159 @@ def _build_demo_data() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def build_campaign_recommendations(frame: pd.DataFrame) -> list[dict[str, object]]:
+    """Builds campaign-level recommendations from activation and spend data.
+
+    It translates the business rule described in the PRD into a direct portfolio action:
+    low-activation campaigns (<10%) get a budget reduction recommendation, healthy or
+    high-activation campaigns get either a hold or scale recommendation.
+    """
+    if frame.empty:
+        return []
+
+    frame = frame.copy()
+
+    campaign_col = "campaign_id" if "campaign_id" in frame.columns else "campaign"
+    if campaign_col not in frame.columns:
+        return []
+
+    spend_col = "spend_usd" if "spend_usd" in frame.columns else "spend"
+    signup_col = (
+        "signups" if "signups" in frame.columns else "conversions" if "conversions" in frame.columns else "signup_count"
+    )
+    activation_col = (
+        "activations_7d"
+        if "activations_7d" in frame.columns
+        else "activations"
+        if "activations" in frame.columns
+        else "conversions"
+        if "conversions" in frame.columns
+        else "activation_count"
+    )
+
+    if campaign_col not in frame.columns or spend_col not in frame.columns:
+        return []
+
+    grouped = (
+        frame.groupby(campaign_col, dropna=False, as_index=False)
+        .agg(
+            spend_usd=(spend_col, "sum"),
+            signups=(signup_col, "sum") if signup_col in frame.columns else (signup_col, "sum"),
+            activations_7d=(activation_col, "sum") if activation_col in frame.columns else (activation_col, "sum"),
+        )
+        .reset_index(drop=True)
+    )
+
+    # Some data sets may use a campaign_name column. Do not defeat that display-only field.
+    if "campaign_name" in frame.columns:
+        name_map = frame.groupby(campaign_col, dropna=False)["campaign_name"].first().to_dict()
+        grouped["campaign_name"] = grouped[campaign_col].map(name_map)
+
+    if "ad_platform" in frame.columns:
+        platform_map = frame.groupby(campaign_col, dropna=False)["ad_platform"].first().to_dict()
+        grouped["ad_platform"] = grouped[campaign_col].map(platform_map)
+
+    grouped["activation_rate"] = (
+        grouped["activations_7d"] / grouped["signups"].replace(0, pd.NA)
+    ).fillna(0.0)
+    grouped["cpa"] = (grouped["spend_usd"] / grouped["signups"].replace(0, pd.NA)).fillna(0.0)
+    grouped["cpau"] = (grouped["spend_usd"] / grouped["activations_7d"].replace(0, pd.NA)).fillna(0.0)
+
+    recommendations = []
+    for row in grouped.itertuples(index=False):
+        campaign_id = getattr(row, campaign_col)
+        spend = float(getattr(row, "spend_usd") or 0.0)
+        signups = float(getattr(row, "signups") or 0.0)
+        activations = float(getattr(row, "activations_7d") or 0.0)
+        activation_rate = float(getattr(row, "activation_rate") or 0.0)
+
+        if activation_rate < 0.10:
+            recommendation = "Reduce spend by 25%"
+            is_low_activation = True
+            spend_reduction = spend * 0.25
+            risk = "High"
+        elif activation_rate < 0.25:
+            recommendation = "Hold and optimize"
+            is_low_activation = False
+            spend_reduction = 0.0
+            risk = "Medium"
+        else:
+            recommendation = "Scale budget"
+            is_low_activation = False
+            spend_reduction = spend * 0.10
+            risk = "Low"
+
+        recommendations.append(
+            {
+                "campaign_id": campaign_id,
+                "campaign_name": getattr(row, "campaign_name", campaign_id) if hasattr(row, "campaign_name") else campaign_id,
+                "ad_platform": getattr(row, "ad_platform", "") if hasattr(row, "ad_platform") else "",
+                "spend_usd": spend,
+                "signups": signups,
+                "activations_7d": activations,
+                "activation_rate": activation_rate,
+                "recommended_action": recommendation,
+                "estimated_recovery_or_shift": spend_reduction,
+                "risk_level": risk,
+                "is_low_activation": is_low_activation,
+                "cpau": float(getattr(row, "cpau") or 0.0),
+            }
+        )
+
+    return recommendations
+
+
+def export_campaign_recommendations_csv(recommendations: list[dict[str, object]] | pd.DataFrame) -> bytes:
+    """Serialize campaign-level recommendations to a CSV byte payload.
+
+    This is the API layer that the dashboard and reports surface consume for
+    leadership-friendly CSV downloads.
+    """
+    if isinstance(recommendations, pd.DataFrame):
+        export_frame = recommendations.copy()
+    elif isinstance(recommendations, list):
+        export_frame = pd.DataFrame(recommendations)
+    else:
+        export_frame = pd.DataFrame()
+
+    if export_frame.empty:
+        export_frame = pd.DataFrame(
+            columns=[
+                "campaign_id",
+                "campaign_name",
+                "ad_platform",
+                "spend_usd",
+                "signups",
+                "activations_7d",
+                "activation_rate",
+                "recommended_action",
+                "estimated_recovery_or_shift",
+                "risk_level",
+                "is_low_activation",
+                "cpau",
+            ]
+        )
+
+    columns = [
+        "campaign_id",
+        "campaign_name",
+        "ad_platform",
+        "spend_usd",
+        "signups",
+        "activations_7d",
+        "activation_rate",
+        "recommended_action",
+        "estimated_recovery_or_shift",
+        "risk_level",
+        "is_low_activation",
+        "cpau",
+    ]
+    present_columns = [col for col in columns if col in export_frame.columns]
+    export_frame = export_frame[present_columns]
+
+    return export_frame.to_csv(index=False).encode("utf-8")
+
+
 def calculate_metrics(frame: pd.DataFrame) -> dict[str, float]:
     """Calculates high-level aggregated metrics from the campaign dataframe."""
 
